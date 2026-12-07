@@ -2,3 +2,4 @@ build/
 c-port-scanner
 *.json
 *.o
+urls_*.txt
