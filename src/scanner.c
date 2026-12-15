@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE /* expose getservbyport_r (glibc) */
 
 #include "scanner.h"
 #include <arpa/inet.h>
@@ -92,7 +93,14 @@ void scan_single_port(const scan_context_t *ctx, int port, port_result_t *result
     if (connect(sockfd, (struct sockaddr *)&server_addr, sizeof(server_addr)) == 0) {
         result->is_open = true;
 
-        struct servent *srv = getservbyport(htons((uint16_t)port), "tcp");
+        /* getservbyport() renvoie un tampon statique partagé : appelé depuis
+         * plusieurs threads, il provoque une data race. getservbyport_r() écrit
+         * dans des tampons propres à ce thread. */
+        struct servent srv_buf, *srv = NULL;
+        char srv_tmp[1024];
+        if (getservbyport_r(htons((uint16_t)port), "tcp", &srv_buf, srv_tmp, sizeof(srv_tmp), &srv) != 0) {
+            srv = NULL;
+        }
         if (srv != NULL && srv->s_name != NULL) {
             snprintf(result->service_name, sizeof(result->service_name), "%s", srv->s_name);
         } else {
